@@ -28,6 +28,7 @@
 #include <utility>
 #include <vector>
 
+#include "hosts/runner_faults.hpp"
 #include "policy_framework/hosts/policy_runner.hpp"
 #include "policy_framework_msgs/msg/active_policies.hpp"
 #include "policy_framework_msgs/msg/mock_fault.hpp"
@@ -582,13 +583,14 @@ TEST_F(RunnerSafetyTest, ACheckWithoutItsOwnReactionIsAnError)
 
 TEST_F(RunnerSafetyTest, APolicyFailureHasItsOwnReaction)
 {
+  using Status = policy_framework::PolicyPipeline::Status;
   configure(runner_params("/runner_safety_host_default"));
-  EXPECT_EQ(runner.policy_failure("The policy step failed"), FaultReaction::ERROR);  // by default
+  EXPECT_EQ(runner.finish_step(Status::ERROR, 1.0), FaultReaction::ERROR);  // by default
 
   auto params = runner_params("/runner_safety_host");
   params.push_back({"on_policy_failure", "damp"});
   configure(params);
-  EXPECT_EQ(runner.policy_failure("The policy step failed"), FaultReaction::DAMP);
+  EXPECT_EQ(runner.finish_step(Status::ERROR, 1.0), FaultReaction::DAMP);
   const auto reactions = runner.fault_reactions();
   EXPECT_NE(std::find(reactions.begin(), reactions.end(), FaultReaction::DAMP), reactions.end());
 }
@@ -637,6 +639,38 @@ TEST_F(RunnerSafetyTest, AsksForTheReactionOfTheVerdictWhenDeclared)
   EXPECT_EQ(runner.update_safety(0.0, 1.0), FaultReaction::ERROR);
 }
 
+namespace
+{
+// Whether T has an accessible policy_failure() / set_neutral_commands(): access is checked in
+// SFINAE, so a private member is not detected.
+template <typename T, typename = void>
+struct exposes_policy_failure : std::false_type
+{
+};
+template <typename T>
+struct exposes_policy_failure<
+  T, std::void_t<decltype(std::declval<T &>().policy_failure(std::string()))>> : std::true_type
+{
+};
+template <typename T, typename = void>
+struct exposes_set_neutral_commands : std::false_type
+{
+};
+template <typename T>
+struct exposes_set_neutral_commands<
+  T, std::void_t<decltype(std::declval<T &>().set_neutral_commands(true, 0.0))>> : std::true_type
+{
+};
+}  // namespace
+
+TEST(PolicyRunnerApi, HostsCannotBypassTheFaultHandling)
+{
+  // Hosts report a failed step with finish_step() and neutral commands follow update_safety().
+  static_assert(!exposes_policy_failure<PolicyRunner>::value, "policy_failure() must be private");
+  static_assert(
+    !exposes_set_neutral_commands<PolicyRunner>::value, "set_neutral_commands() must be private");
+}
+
 TEST(PolicyRunnerInputAges, ListsEveryInputOlderThanItsMaxAgeAndFindsTheMostSevere)
 {
   using policy_framework::InputStamp;
@@ -647,11 +681,11 @@ TEST(PolicyRunnerInputAges, ListsEveryInputOlderThanItsMaxAgeAndFindsTheMostSeve
     {"never", 0.0, false, false, 0.0, 0.1, FaultReaction::ERROR},  // nothing received yet
   };
   std::vector<size_t> stale;
-  EXPECT_FALSE(PolicyRunner::stale_inputs(stamps, 9.2, stale).has_value());
+  EXPECT_FALSE(policy_framework::stale_inputs(stamps, 9.2, stale).has_value());
   EXPECT_TRUE(stale.empty());
-  EXPECT_EQ(PolicyRunner::stale_inputs(stamps, 10.6, stale), 1U);  // b is more severe
+  EXPECT_EQ(policy_framework::stale_inputs(stamps, 10.6, stale), 1U);  // b is more severe
   EXPECT_EQ(stale, (std::vector<size_t>{0, 1}));
-  const auto reason = PolicyRunner::stale_inputs_reason(stamps, stale, "walk", 10.6);
+  const auto reason = policy_framework::stale_inputs_reason(stamps, stale, "walk", 10.6);
   for (const auto * text : {"'a'", "'b'", "walk", "max_age"})
   {
     EXPECT_NE(reason.find(text), std::string::npos) << text << " in " << reason;
@@ -669,9 +703,9 @@ TEST(PolicyRunnerInputAges, FindsTheMostSevereInputOlderThanItsMaxAge)
     {"unlimited", 1.0, false, false, 1.0, 0.0, FaultReaction::ERROR},  // no max_age
   };
   std::vector<size_t> stale;
-  EXPECT_FALSE(PolicyRunner::stale_inputs(stamps, 9.2, stale).has_value());
-  EXPECT_EQ(PolicyRunner::stale_inputs(stamps, 10.0, stale), 0U);  // a only
-  EXPECT_EQ(PolicyRunner::stale_inputs(stamps, 10.6, stale), 1U);  // a and b: b is more severe
+  EXPECT_FALSE(policy_framework::stale_inputs(stamps, 9.2, stale).has_value());
+  EXPECT_EQ(policy_framework::stale_inputs(stamps, 10.0, stale), 0U);  // a only
+  EXPECT_EQ(policy_framework::stale_inputs(stamps, 10.6, stale), 1U);  // a and b: b is more severe
 }
 
 TEST(PolicyRunnerReaction, AnUndeclaredReactionOfAVerdictIsAnError)
@@ -679,13 +713,13 @@ TEST(PolicyRunnerReaction, AnUndeclaredReactionOfAVerdictIsAnError)
   using policy_framework::SafetyCheck;
   const std::vector<FaultReaction> declared{FaultReaction::DAMP};
   EXPECT_EQ(
-    PolicyRunner::reaction_of({false, std::nullopt}, FaultReaction::HOLD, declared),
+    policy_framework::reaction_of({false, std::nullopt}, FaultReaction::HOLD, declared),
     FaultReaction::HOLD);
   EXPECT_EQ(
-    PolicyRunner::reaction_of({false, FaultReaction::DAMP}, FaultReaction::HOLD, declared),
+    policy_framework::reaction_of({false, FaultReaction::DAMP}, FaultReaction::HOLD, declared),
     FaultReaction::DAMP);
   EXPECT_EQ(
-    PolicyRunner::reaction_of({false, FaultReaction::SAFE}, FaultReaction::HOLD, declared),
+    policy_framework::reaction_of({false, FaultReaction::SAFE}, FaultReaction::HOLD, declared),
     FaultReaction::ERROR);
 }
 
@@ -1005,12 +1039,13 @@ TEST_F(SafetyStatusTest, ListsAPolicyFailure)
   subscribe();
   update(0.0, 1.0);
   ASSERT_FALSE(received.empty());  // the initial state
-  runner.policy_failure("The policy step failed");
+  runner.finish_step(PolicyPipeline::Status::ERROR, 1.0);
   update(0.0, 1.0);
   EXPECT_EQ(back().reaction, "error");
   EXPECT_EQ(last(), (Statuses{{"policy_failure", "error"}}));
   ASSERT_EQ(back().statuses.size(), 1u);
-  EXPECT_EQ(back().statuses[0].reason, "The policy step failed");
+  EXPECT_EQ(back().statuses[0].reason.rfind("The policy step failed", 0), 0u)
+    << back().statuses[0].reason;
 }
 
 // walk runs every step; jump (max_steps 1) runs one step after a switch, then walk again.
@@ -1187,11 +1222,7 @@ TEST_F(PolicyRunnerTest, SetsNeutralCommandsInTheStateUntilRestarted)
   const auto i = runner.state().find(policy_framework::kNeutralCommandsEntry);
   ASSERT_TRUE(i.has_value());  // registered for the plugins, but provided by the runner itself
   EXPECT_TRUE(runner.unprovided_state().empty());
-  runner.set_neutral_commands(true, 1.0);
-  EXPECT_DOUBLE_EQ(runner.state().get(*i), 1.0);
-  runner.set_neutral_commands(false, 2.0);
-  EXPECT_DOUBLE_EQ(runner.state().get(*i), 0.0);
-  runner.set_neutral_commands(true, 3.0);
+  runner.state().set(*i, 1.0, 1.0);  // as update_safety() does on a neutral_commands fault
   runner.restart();
   EXPECT_DOUBLE_EQ(runner.state().get(*i), 0.0);
 }

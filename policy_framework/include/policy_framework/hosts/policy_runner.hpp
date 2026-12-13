@@ -160,7 +160,7 @@ public:
    *
    * Checks the active policy lists in `disabled_safety_checks` are skipped (not run), and reset
    * when they apply again, so that they start afresh; a latched reaction stays latched.
-   * NEUTRAL_COMMANDS lasts while a failing check asks for it (set_neutral_commands()); every
+   * NEUTRAL_COMMANDS lasts while a failing check asks for it (kNeutralCommandsEntry); every
    * other reaction is latched until restart() or apply_safety_reset(), and only ever escalates.
    * Changes are logged and published on `~/safety_status`, every failing check with its own
    * reaction.
@@ -172,15 +172,9 @@ public:
   std::optional<FaultReaction> update_safety(double observation_stamp, double now);
 
   /**
-   * @brief Latch a failed policy step (including a non-finite model output) with
-   *        `on_policy_failure`, listed as `policy_failure` on `~/safety_status`.
-   * @return The reaction in effect.
-   */
-  FaultReaction policy_failure(const std::string & reason);
-
-  /**
    * @brief Take the result of a step that just finished: a failed one is latched with
-   *        policy_failure(); the inputs of a successful one are checked against their
+   *        `on_policy_failure`, listed as `policy_failure` on `~/safety_status` (a non-finite
+   *        model output included); the inputs of a successful one are checked against their
    *        `max_age` (see TopicTerm), and the reaction of the most severe stale one is latched,
    *        listed as `policy_input` on `~/safety_status`. Hosts call it when they get the
    *        result, in their own thread (with an inference thread: when they collect it, before
@@ -190,22 +184,6 @@ public:
    * @return The reaction the host applies before using the commands, if any.
    */
   std::optional<FaultReaction> finish_step(PolicyPipeline::Status status, double now);
-
-  /**
-   * @return The index in @p stamps of the stale input (received longer ago than its max_age)
-   *         with the most severe reaction; nothing when none is. An input that never received
-   *         anything, or without a max_age, is not checked.
-   * @param stale Set to the index of every stale input, in the order of @p stamps (keeps its
-   *        capacity: no allocation once it holds them all).
-   */
-  static std::optional<size_t> stale_inputs(
-    const InputStamps & stamps, double now, std::vector<size_t> & stale);
-
-  /// @return The reason of a fault for the inputs @p stale of @p stamps (see stale_inputs()),
-  ///         of the policy @p policy at @p now: every one of them with its age.
-  static std::string stale_inputs_reason(
-    const InputStamps & stamps, const std::vector<size_t> & stale, const std::string & policy,
-    double now);
 
   /// The input names of every policy (from its preprocessor's input_stamps()), by policy.
   struct PolicyInputs
@@ -218,22 +196,6 @@ public:
 
   /// @return Every reaction the configuration can lead to, for hosts to check their support.
   std::vector<FaultReaction> fault_reactions() const;
-
-  /**
-   * @return The reaction of a failed @p verdict: the one it asks for when @p declared has it,
-   *         ERROR when it does not, @p configured when it asks for none.
-   */
-  static FaultReaction reaction_of(
-    const SafetyCheck::Verdict & verdict, FaultReaction configured,
-    const std::vector<FaultReaction> & declared);
-
-  /**
-   * @brief Make the user command plugins use their neutral command (@p on true) or accept the
-   *        commands again (see CommandGate), e.g. while a fault with the NEUTRAL_COMMANDS
-   *        reaction is active. Writes kNeutralCommandsEntry in state(); real-time safe.
-   * @param now Stamp of the entry, in seconds.
-   */
-  void set_neutral_commands(bool on, double now) { state_.set(neutral_idx_, on ? 1.0 : 0.0, now); }
 
   /// Copy the latest data of every input source into state(). @p now in seconds.
   void read_sources(double now);
@@ -289,6 +251,21 @@ public:
   const PolicyPipeline & pipeline() const { return *pipeline_; }
 
 private:
+  /**
+   * @brief Latch a failed policy step (including a non-finite model output) with
+   *        `on_policy_failure`, listed as `policy_failure` on `~/safety_status`.
+   * @return The reaction in effect.
+   */
+  FaultReaction policy_failure(const std::string & reason);
+
+  /**
+   * @brief Make the user command plugins use their neutral command (@p on true) or accept the
+   *        commands again (see CommandGate), e.g. while a fault with the NEUTRAL_COMMANDS
+   *        reaction is active. Writes kNeutralCommandsEntry in state(); real-time safe.
+   * @param now Stamp of the entry, in seconds.
+   */
+  void set_neutral_commands(bool on, double now) { state_.set(neutral_idx_, on ? 1.0 : 0.0, now); }
+
   /// The input-age check of finish_step() after a successful step.
   std::optional<FaultReaction> check_input_ages(double now);
 
