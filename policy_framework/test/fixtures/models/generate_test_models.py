@@ -20,7 +20,7 @@ from onnx import TensorProto, helper, numpy_helper
 
 
 def affine_model():
-    """actions = obs @ W + b, echo = time_step; batch dimension left dynamic."""
+    """Affine model: actions = obs @ W + b, echo = time_step; batch dimension left dynamic."""
     w = numpy_helper.from_array(np.array([[1, 0], [0, 2], [1, 1]], dtype=np.float32), "W")
     b = numpy_helper.from_array(np.array([0.5, -0.5], dtype=np.float32), "b")
     graph = helper.make_graph(
@@ -48,7 +48,7 @@ def affine_model():
 
 
 def sensor_model():
-    """mjlab model reading only a 3-float `sensor` term (a plugin): actions = sensor.x."""
+    """Model of mjlab reading only a 3-float `sensor` term (a plugin): actions = sensor.x."""
     w = numpy_helper.from_array(np.array([[1], [0], [0]], dtype=np.float32), "W")
     graph = helper.make_graph(
         [helper.make_node("MatMul", ["obs", "W"], ["actions"])],
@@ -60,13 +60,14 @@ def sensor_model():
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
     model.ir_version = 7
     helper.set_model_props(
-        model, {"joint_names": "a", "default_joint_pos": "0.0", "observation_names": "sensor"})
+        model, {"joint_names": "a", "default_joint_pos": "0.0", "observation_names": "sensor"}
+    )
     onnx.checker.check_model(model)
     onnx.save(model, "sensor.onnx")
 
 
 def command_model():
-    """mjlab model reading only the built-in velocity `command` term: actions = linear.x."""
+    """Model of mjlab reading only the built-in velocity `command` term: actions = linear.x."""
     w = numpy_helper.from_array(np.array([[1], [0], [0]], dtype=np.float32), "W")
     graph = helper.make_graph(
         [helper.make_node("MatMul", ["obs", "W"], ["actions"])],
@@ -78,7 +79,8 @@ def command_model():
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
     model.ir_version = 7
     helper.set_model_props(
-        model, {"joint_names": "a", "default_joint_pos": "0.0", "observation_names": "command"})
+        model, {"joint_names": "a", "default_joint_pos": "0.0", "observation_names": "command"}
+    )
     onnx.checker.check_model(model)
     onnx.save(model, "command.onnx")
 
