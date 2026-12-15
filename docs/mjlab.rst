@@ -96,6 +96,9 @@ Observation terms
    * - ``command`` of a motion policy (``command_names`` is ``motion``)
      - The joint positions and velocities the policy itself predicted at the previous step;
        the measured joint state on the first step after it becomes active
+   * - ``payload_mass``
+     - The mass carried by both hands in kg (pal_mjlab payload policies), 0 by default: a
+       ``ScalarTerm``, see below
 
 Any term can be replaced, and new ones added, without touching the preprocessor: set
 ``<policy>.terms.<name>.type`` to an ``ObservationTerm`` plugin, e.g. to read the velocity
@@ -134,6 +137,24 @@ command in the state store instead, use one ``TwistSource`` on the host (``sourc
 [cmd_vel]``) and leave the built-in ``command`` term; the source name must match the
 preprocessor's ``velocity_command_name`` (default ``cmd_vel``). The Kangaroo configuration does
 this.
+
+``policy_framework_mjlab/ScalarTerm`` writes one value set by the operator: its ``value``
+parameter (default 0) or, when ``topic`` is set, a ``std_msgs/Float64`` topic; the latest of
+the two is used from the next cycle on, with no timeout. A non-finite value is refused. It is the
+built-in ``payload_mass`` term, so a payload policy runs with no box until told otherwise:
+
+.. code-block:: yaml
+
+   loco_payload:
+     terms:
+       payload_mass:
+         value: 0.0
+         topic: /payload_mass
+
+.. code-block:: bash
+
+   ros2 param set <node> loco_payload.terms.payload_mass.value 2.0
+   ros2 topic pub --once /payload_mass std_msgs/msg/Float64 "{data: 2.0}"
 
 Extra inputs
 ------------
