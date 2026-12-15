@@ -368,6 +368,13 @@ void MjlabPreprocessor::configure(
     ctx.node->get_logger(), "[%s] mjlab observation: %zu terms, single size %zu, history %zu%s",
     ctx.name.c_str(), terms_.size(), single_dim, history_length_,
     motion ? ", motion command" : "");
+  std::vector<std::string> joint_defaults;
+  for (size_t i = 0; i < joints.size(); ++i) {
+    joint_defaults.push_back(fmt::format("{}={}", joints[i], defaults[i]));
+  }
+  RCLCPP_INFO(
+    ctx.node->get_logger(), "[%s] observation joints (default position): %s", ctx.name.c_str(),
+    fmt::format("{}", fmt::join(joint_defaults, ", ")).c_str());
 }
 
 void MjlabPreprocessor::clear()
