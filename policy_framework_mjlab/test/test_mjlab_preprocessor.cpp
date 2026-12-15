@@ -566,6 +566,22 @@ TEST(MjlabPreprocessor, TermPluginProvidesATermUnknownToThePreprocessor)
   EXPECT_EQ(pre.history_length(), 2U);
 }
 
+TEST(MjlabPreprocessor, PayloadMassIsABuiltinScalarTermZeroByDefault)
+{
+  auto model = twist_model(1);
+  model.metadata["observation_names"] = "actions,payload_mass";
+  model.inputs["obs"] = zeros(1 + 1);
+  model.outputs["actions"] = zeros(1);
+  DataStore state;
+  MjlabPreprocessor pre;
+  auto ctx = make_context({{"p.terms.payload_mass.value", 2.0}});
+  pre.configure(ctx, model, state);
+  pre.activate();
+  TensorMap in{{"obs", zeros(2)}};
+  ASSERT_TRUE(pre.compute(state, model.outputs, in));
+  EXPECT_FLOAT_EQ(in["obs"].data[1], 2.0F);
+}
+
 TEST(MjlabPreprocessor, TermPluginsReadTheRunnerKinematics)
 {
   ModelInfo model;

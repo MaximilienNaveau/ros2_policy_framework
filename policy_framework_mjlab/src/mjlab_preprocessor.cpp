@@ -29,6 +29,7 @@
 #include "pluginlib/class_list_macros.hpp"
 #include "policy_framework_mjlab/base_from_imu.hpp"
 #include "policy_framework_mjlab/metadata.hpp"
+#include "policy_framework_mjlab/scalar_term.hpp"
 
 using policy_framework::DataStore;
 using policy_framework::get_parameter;
@@ -271,6 +272,7 @@ void MjlabPreprocessor::configure(
       }
       if (name == "joint_vel") {return std::make_shared<StateTerm>(entries("", joints, "/velocity"));}
       if (name == "actions") {return std::make_shared<ActionsTerm>();}
+      if (name == "payload_mass") {return std::make_shared<ScalarTerm>();}
       if (name == "command" && motion) {return std::make_shared<MotionCommandTerm>(joints);}
       if (name == "command" || name == "velocity_command") {
         return std::make_shared<StateTerm>(
