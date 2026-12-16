@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(policy_framework)
 
+# Dependencies still call find_package(Boost): use Boost's own config, FindBoost is removed.
+if(POLICY CMP0167)
+  cmake_policy(SET CMP0167 NEW)
+endif()
+
 # ros2_control's warnings-as-errors set (set_compiler_options()), plus stricter checks below.
 find_package(ros2_control_cmake REQUIRED)
 set_compiler_options()
