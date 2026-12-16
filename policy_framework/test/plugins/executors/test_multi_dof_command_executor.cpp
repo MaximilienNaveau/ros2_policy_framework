@@ -53,7 +53,7 @@ TEST(MultiDofCommandExecutor, PublishesPositionsAsValuesAndVelocitiesAsValuesDot
   for (int i = 0; i < 200 && !received; ++i)
   {
     exec.write(commands);
-    rclcpp::spin_some(sub_node);
+    rclcpp::executors::SingleThreadedExecutor().spin_node_some(sub_node);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   ASSERT_TRUE(received);
