@@ -412,7 +412,7 @@ TEST_F(PolicyControllerTest, PublishesItsIntrospectionOnItsOwnTopic)
   while (names.empty() && std::chrono::steady_clock::now() < deadline)
   {
     ASSERT_EQ(update(), controller_interface::return_type::OK);
-    rclcpp::spin_some(listener);
+    rclcpp::executors::SingleThreadedExecutor().spin_node_some(listener);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   // Local to the controller: no `<controller>.` prefix as in ros2_control's shared topic.

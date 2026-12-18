@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(policy_framework)
 
+# Dependencies still call find_package(Boost): use Boost's own config, FindBoost is removed.
+if(POLICY CMP0167)
+  cmake_policy(SET CMP0167 NEW)
+endif()
+
 # ros2_control's warnings-as-errors set (set_compiler_options()), plus stricter checks below.
 find_package(ros2_control_cmake REQUIRED)
 set_compiler_options()
@@ -99,7 +104,14 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 )
 # Internal headers shared by the sources (not installed).
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-ament_target_dependencies(${PROJECT_NAME} PUBLIC ${THIS_PACKAGE_DEPENDS})
+foreach(dep IN ITEMS ${THIS_PACKAGE_DEPENDS})
+  if(${dep}_TARGETS)
+    target_link_libraries(${PROJECT_NAME} PUBLIC ${${dep}_TARGETS})
+  else()
+    target_link_libraries(${PROJECT_NAME} PUBLIC ${${dep}_LIBRARIES})
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${${dep}_INCLUDE_DIRS})
+  endif()
+endforeach()
 # ONNX Runtime, Pinocchio, urdfdom and fmt are implementation details: they do not appear in the public
 # headers.
 target_link_libraries(${PROJECT_NAME}
