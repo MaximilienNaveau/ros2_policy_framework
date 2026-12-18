@@ -104,7 +104,14 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 )
 # Internal headers shared by the sources (not installed).
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-ament_target_dependencies(${PROJECT_NAME} PUBLIC ${THIS_PACKAGE_DEPENDS})
+foreach(dep IN ITEMS ${THIS_PACKAGE_DEPENDS})
+  if(${dep}_TARGETS)
+    target_link_libraries(${PROJECT_NAME} PUBLIC ${${dep}_TARGETS})
+  else()
+    target_link_libraries(${PROJECT_NAME} PUBLIC ${${dep}_LIBRARIES})
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${${dep}_INCLUDE_DIRS})
+  endif()
+endforeach()
 # ONNX Runtime, Pinocchio, urdfdom and fmt are implementation details: they do not appear in the public
 # headers.
 target_link_libraries(${PROJECT_NAME}
