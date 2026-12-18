@@ -22,13 +22,7 @@
 #include <utility>
 
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
-// RealtimeBuffer is deprecated where RealtimeThreadSafeBox exists (not on humble).
-#if __has_include("realtime_tools/realtime_thread_safe_box.hpp")
 #include "realtime_tools/realtime_thread_safe_box.hpp"
-#define POLICY_FRAMEWORK_HAS_RT_BOX
-#else
-#include "realtime_tools/realtime_buffer.hpp"
-#endif
 #include "rosidl_runtime_cpp/traits.hpp"
 
 namespace policy_framework
@@ -76,30 +70,19 @@ public:
   {
     clock_ = node->get_clock();
     sub_ = node->template create_subscription<MsgT>(
-      topic, rclcpp::SystemDefaultsQoS(),
-      [this](const std::shared_ptr<const MsgT> msg)
-      {
-#ifdef POLICY_FRAMEWORK_HAS_RT_BOX
-        buffer_.set(Received{msg, clock_->now().seconds()});
-#else
-        buffer_.writeFromNonRT(Received{msg, clock_->now().seconds()});
-#endif
-      });
+      topic, rclcpp::SystemDefaultsQoS(), [this](const std::shared_ptr<const MsgT> msg)
+      { buffer_.set(Received{msg, clock_->now().seconds()}); });
   }
 
   /// @return The latest message and when it arrived. Real-time safe: never blocks, returns the
   ///         previous one while the subscription is writing.
   Received get()
   {
-#ifdef POLICY_FRAMEWORK_HAS_RT_BOX
     if (auto received = buffer_.try_get())
     {
       last_ = std::move(*received);
     }
     return last_;
-#else
-    return *buffer_.readFromRT();
-#endif
   }
 
   /// @return Current time of the node clock (the receive_time clock), seconds.
@@ -115,12 +98,8 @@ public:
 private:
   rclcpp::Clock::SharedPtr clock_;
   typename rclcpp::Subscription<MsgT>::SharedPtr sub_;
-#ifdef POLICY_FRAMEWORK_HAS_RT_BOX
   realtime_tools::RealtimeThreadSafeBox<Received> buffer_;
   Received last_;  ///< What get() returned last.
-#else
-  realtime_tools::RealtimeBuffer<Received> buffer_;
-#endif
   Received latched_;
 };
 
