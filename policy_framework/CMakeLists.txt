@@ -104,8 +104,6 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 )
 # Internal headers shared by the sources (not installed).
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-# ament_target_dependencies() is gone in recent ROS 2 distributions. Link the exported targets, or
-# the classic variables of packages without targets (e.g. some pal_statistics releases).
 foreach(dep IN ITEMS ${THIS_PACKAGE_DEPENDS})
   if(${dep}_TARGETS)
     target_link_libraries(${PROJECT_NAME} PUBLIC ${${dep}_TARGETS})
